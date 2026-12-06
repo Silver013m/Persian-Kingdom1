@@ -22,11 +22,10 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Find and extract project
+      - name: Extract project ZIP
         shell: bash
         run: |
           ZIP_FILE=$(find . -type f -iname "*.zip" -not -path "./.git/*" | head -n 1)
-
           if [ -z "$ZIP_FILE" ]; then
             echo "ZIP file not found"
             exit 1
@@ -36,26 +35,53 @@ jobs:
           unzip -q "$ZIP_FILE" -d extracted
 
           ANDROID_DIR=$(find extracted -type f -name settings.gradle -printf '%h\n' | head -n 1)
-
           if [ -z "$ANDROID_DIR" ]; then
             echo "Android project not found"
-            find extracted -maxdepth 5 -type f
             exit 1
           fi
 
           echo "ANDROID_DIR=$ANDROID_DIR" >> "$GITHUB_ENV"
-          echo "Project found: $ANDROID_DIR"
+          echo "Found: $ANDROID_DIR"
 
-      - name: Completely reset Gradle properties
+      - name: Repair Gradle files
         shell: bash
+        run: |
+          python3 - <<'PY'
+          import os
+
+          root = os.environ["ANDROID_DIR"]
+          names = {
+              "settings.gradle",
+              "build.gradle",
+              "gradle.properties"
+          }
+
+          for folder, dirs, files in os.walk(root):
+              for name in files:
+                  if name in names:
+                      path = os.path.join(folder, name)
+                      with open(path, "r", encoding="utf-8") as f:
+                          content = f.read()
+
+                      content = content.replace("\\r\\n", "\n")
+                      content = content.replace("\\n", "\n")
+                      content = content.replace("\\r", "\n")
+
+                      with open(path, "w", encoding="utf-8") as f:
+                          f.write(content)
+
+                      print("Repaired:", path)
+          PY
+
+          echo "Checking settings.gradle:"
+          cat "$ANDROID_DIR/settings.gradle"
+
+      - name: Reset Gradle properties
         run: |
           cat > "$ANDROID_DIR/gradle.properties" <<'EOF'
           org.gradle.jvmargs=-Xmx1536m -Dfile.encoding=UTF-8
           android.useAndroidX=true
           EOF
-
-          echo "Gradle properties:"
-          cat "$ANDROID_DIR/gradle.properties"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
