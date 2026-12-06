@@ -22,37 +22,51 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Find and extract ZIP
+      - name: Extract project ZIP
         run: |
           ZIP_FILE=$(find . -type f -iname "*.zip" -not -path "./.git/*" | head -n 1)
 
           if [ -z "$ZIP_FILE" ]; then
-            echo "No ZIP file found."
-            echo "Repository files:"
-            find . -maxdepth 5 -type f
+            echo "ZIP file not found"
             exit 1
           fi
 
-          echo "Found ZIP: $ZIP_FILE"
           mkdir extracted
           unzip -q "$ZIP_FILE" -d extracted
 
           ANDROID_DIR=$(find extracted -type f -name settings.gradle -printf '%h\n' | head -n 1)
 
           if [ -z "$ANDROID_DIR" ]; then
-            echo "Android project not found."
+            echo "Android project not found"
             find extracted -maxdepth 5 -type f
             exit 1
           fi
 
           echo "ANDROID_DIR=$ANDROID_DIR" >> "$GITHUB_ENV"
-          echo "Android project: $ANDROID_DIR"
+
+      - name: Fix Gradle properties
+        run: |
+          FILE="$ANDROID_DIR/gradle.properties"
+
+          touch "$FILE"
+
+          if grep -q "org.gradle.jvmargs=" "$FILE"; then
+            sed -i '/^org.gradle.jvmargs=/s/android.useAndroidX=true//g' "$FILE"
+          fi
+
+          if ! grep -q "^android.useAndroidX=true$" "$FILE"; then
+            echo "android.useAndroidX=true" >> "$FILE"
+          fi
+
+          cat "$FILE"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
 
       - name: Build APK
-        run: gradle assembleDebug
+        run: gradle --no-daemon assembleDebug
         working-directory: ${{ env.ANDROID_DIR }}
 
       - name: Upload APK
