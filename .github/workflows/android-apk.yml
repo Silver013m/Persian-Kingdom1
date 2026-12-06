@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - "*.zip"
+      - "**/*.zip"
       - ".github/workflows/android-apk.yml"
 
 jobs:
@@ -22,27 +22,36 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Extract project ZIP
+      - name: Find and extract ZIP
         run: |
-          ZIP_FILE=$(find . -maxdepth 1 -type f -iname "*.zip" | head -n 1)
+          ZIP_FILE=$(find . -type f -iname "*.zip" -not -path "./.git/*" | head -n 1)
+
           if [ -z "$ZIP_FILE" ]; then
-            echo "No ZIP file found in repository root."
+            echo "No ZIP file found."
+            echo "Repository files:"
+            find . -maxdepth 5 -type f
             exit 1
           fi
+
+          echo "Found ZIP: $ZIP_FILE"
           mkdir extracted
           unzip -q "$ZIP_FILE" -d extracted
+
           ANDROID_DIR=$(find extracted -type f -name settings.gradle -printf '%h\n' | head -n 1)
+
           if [ -z "$ANDROID_DIR" ]; then
-            echo "Android project not found inside ZIP."
-            find extracted -maxdepth 4 -type f
+            echo "Android project not found."
+            find extracted -maxdepth 5 -type f
             exit 1
           fi
+
           echo "ANDROID_DIR=$ANDROID_DIR" >> "$GITHUB_ENV"
+          echo "Android project: $ANDROID_DIR"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build debug APK
+      - name: Build APK
         run: gradle assembleDebug
         working-directory: ${{ env.ANDROID_DIR }}
 
