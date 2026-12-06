@@ -22,7 +22,8 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Extract project ZIP
+      - name: Find and extract project
+        shell: bash
         run: |
           ZIP_FILE=$(find . -type f -iname "*.zip" -not -path "./.git/*" | head -n 1)
 
@@ -43,22 +44,18 @@ jobs:
           fi
 
           echo "ANDROID_DIR=$ANDROID_DIR" >> "$GITHUB_ENV"
+          echo "Project found: $ANDROID_DIR"
 
-      - name: Fix Gradle properties
+      - name: Completely reset Gradle properties
+        shell: bash
         run: |
-          FILE="$ANDROID_DIR/gradle.properties"
+          cat > "$ANDROID_DIR/gradle.properties" <<'EOF'
+          org.gradle.jvmargs=-Xmx1536m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          EOF
 
-          touch "$FILE"
-
-          if grep -q "org.gradle.jvmargs=" "$FILE"; then
-            sed -i '/^org.gradle.jvmargs=/s/android.useAndroidX=true//g' "$FILE"
-          fi
-
-          if ! grep -q "^android.useAndroidX=true$" "$FILE"; then
-            echo "android.useAndroidX=true" >> "$FILE"
-          fi
-
-          cat "$FILE"
+          echo "Gradle properties:"
+          cat "$ANDROID_DIR/gradle.properties"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
